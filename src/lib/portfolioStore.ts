@@ -1,49 +1,154 @@
 import { DEFAULT_PORTFOLIO, type PortfolioData } from '@/data/defaultPortfolio';
+import {
+  supabase,
+  GH_PROFILE_TABLE,
+  GH_PROFILE_ROW_ID,
+  STORAGE_BUCKET,
+  STORAGE_PREFIX,
+} from '@/lib/supabase';
 
 const DATA_STORAGE_KEY = 'gh_portfolio_admin_data_v1';
-const AUTH_CONFIG_KEY = 'gh_portfolio_admin_auth_v1';
-const SESSION_KEY = 'gh_portfolio_admin_session_v1';
 
 export interface AdminUser {
+  id: string;
   email: string;
-  mode: 'local' | 'supabase';
 }
 
-interface StoredAuthConfig {
-  email: string;
-  passwordHash: string;
-  createdAt: string;
+export function normalizePortfolioData(parsed?: Partial<PortfolioData> | null): PortfolioData {
+  if (!parsed) return DEFAULT_PORTFOLIO;
+  return {
+    sections:
+      Array.isArray(parsed.sections) && parsed.sections.length > 0
+        ? parsed.sections
+        : DEFAULT_PORTFOLIO.sections,
+    profile: parsed.profile
+      ? { ...DEFAULT_PORTFOLIO.profile, ...parsed.profile }
+      : DEFAULT_PORTFOLIO.profile,
+    skills: Array.isArray(parsed.skills) ? parsed.skills : DEFAULT_PORTFOLIO.skills,
+    experiences: Array.isArray(parsed.experiences)
+      ? parsed.experiences
+      : DEFAULT_PORTFOLIO.experiences,
+    projects: Array.isArray(parsed.projects) ? parsed.projects : DEFAULT_PORTFOLIO.projects,
+    gallery: Array.isArray(parsed.gallery) ? parsed.gallery : DEFAULT_PORTFOLIO.gallery,
+  };
 }
 
-export function loadPortfolioData(): PortfolioData {
+export function loadLocalCache(): PortfolioData {
   if (typeof window === 'undefined') return DEFAULT_PORTFOLIO;
   try {
     const raw = localStorage.getItem(DATA_STORAGE_KEY);
     if (!raw) return DEFAULT_PORTFOLIO;
-    const parsed = JSON.parse(raw) as Partial<PortfolioData>;
-    return {
-      sections: Array.isArray(parsed.sections) && parsed.sections.length > 0 ? parsed.sections : DEFAULT_PORTFOLIO.sections,
-      profile: parsed.profile ? { ...DEFAULT_PORTFOLIO.profile, ...parsed.profile } : DEFAULT_PORTFOLIO.profile,
-      skills: Array.isArray(parsed.skills) ? parsed.skills : DEFAULT_PORTFOLIO.skills,
-      experiences: Array.isArray(parsed.experiences) ? parsed.experiences : DEFAULT_PORTFOLIO.experiences,
-      projects: Array.isArray(parsed.projects) ? parsed.projects : DEFAULT_PORTFOLIO.projects,
-      gallery: Array.isArray(parsed.gallery) ? parsed.gallery : DEFAULT_PORTFOLIO.gallery,
-    };
+    return normalizePortfolioData(JSON.parse(raw) as Partial<PortfolioData>);
   } catch {
     return DEFAULT_PORTFOLIO;
   }
 }
 
-export function savePortfolioData(data: PortfolioData): void {
+export function saveLocalCache(data: PortfolioData): void {
   if (typeof window === 'undefined') return;
-  localStorage.setItem(DATA_STORAGE_KEY, JSON.stringify(data));
+  try {
+    localStorage.setItem(DATA_STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
-export function resetPortfolioData(): PortfolioData {
-  if (typeof window !== 'undefined') {
-    localStorage.removeItem(DATA_STORAGE_KEY);
+export function clearLocalCache(): void {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem(DATA_STORAGE_KEY);
+}
+
+export interface RemoteFetchResult {
+  data: PortfolioData | null;
+  tableMissing: boolean;
+  error: string | null;
+}
+
+export async function fetchPortfolioFromSupabase(): Promise<RemoteFetchResult> {
+  try {
+    const { data, error } = await supabase
+      .from(GH_PROFILE_TABLE)
+      .select('data')
+      .eq('id', GH_PROFILE_ROW_ID)
+      .maybeSingle();
+
+    if (error) {
+      const msg = error.message || '';
+      const tableMissing =
+        error.code === '42P01' ||
+        error.code === 'PGRST205' ||
+        msg.toLowerCase().includes('does not exist') ||
+        msg.toLowerCase().includes('schema cache');
+      return { data: null, tableMissing, error: msg };
+    }
+
+    if (!data?.data) {
+      return { data: null, tableMissing: false, error: null };
+    }
+
+    const normalized = normalizePortfolioData(data.data as Partial<PortfolioData>);
+    saveLocalCache(normalized);
+    return { data: normalized, tableMissing: false, error: null };
+  } catch (err) {
+    return {
+      data: null,
+      tableMissing: false,
+      error: err instanceof Error ? err.message : 'Failed to fetch from Supabase.',
+    };
   }
-  return DEFAULT_PORTFOLIO;
+}
+
+export async function savePortfolioToSupabase(
+  data: PortfolioData
+): Promise<{ ok: boolean; tableMissing: boolean; error: string | null }> {
+  try {
+    const { error } = await supabase.from(GH_PROFILE_TABLE).upsert(
+      {
+        id: GH_PROFILE_ROW_ID,
+        data,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'id' }
+    );
+
+    if (error) {
+      const msg = error.message || '';
+      const tableMissing =
+        error.code === '42P01' ||
+        error.code === 'PGRST205' ||
+        msg.toLowerCase().includes('does not exist') ||
+        msg.toLowerCase().includes('schema cache');
+      return { ok: false, tableMissing, error: msg };
+    }
+
+    return { ok: true, tableMissing: false, error: null };
+  } catch (err) {
+    return {
+      ok: false,
+      tableMissing: false,
+      error: err instanceof Error ? err.message : 'Failed to save to Supabase.',
+    };
+  }
+}
+
+export async function uploadGalleryImage(file: File): Promise<string> {
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '-');
+  const filePath = `${STORAGE_PREFIX}/${Date.now()}-${safeName}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from(STORAGE_BUCKET)
+    .upload(filePath, file, {
+      cacheControl: '3600',
+      upsert: false,
+      contentType: file.type || undefined,
+    });
+
+  if (uploadError) {
+    throw uploadError;
+  }
+
+  const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(filePath);
+  return data.publicUrl;
 }
 
 export function exportPortfolioJson(data: PortfolioData): void {
@@ -58,74 +163,8 @@ export function exportPortfolioJson(data: PortfolioData): void {
   URL.revokeObjectURL(url);
 }
 
-export async function hashPassphrase(value: string): Promise<string> {
-  if (typeof crypto !== 'undefined' && crypto.subtle) {
-    const buf = new TextEncoder().encode(value);
-    const digest = await crypto.subtle.digest('SHA-256', buf);
-    return Array.from(new Uint8Array(digest))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
-  }
-  // Fallback simple hash if Web Crypto is unavailable (non-HTTPS localhost edge case)
-  let hash = 0;
-  for (let i = 0; i < value.length; i++) {
-    hash = (hash << 5) - hash + value.charCodeAt(i);
-    hash |= 0;
-  }
-  return `fb_${Math.abs(hash).toString(16)}`;
-}
-
-export function hasLocalAdminAccount(): boolean {
-  if (typeof window === 'undefined') return false;
-  return Boolean(localStorage.getItem(AUTH_CONFIG_KEY));
-}
-
-export async function setupLocalAdmin(email: string, password: string): Promise<AdminUser> {
-  const cleanEmail = email.trim().toLowerCase();
-  if (!cleanEmail || !password || password.length < 6) {
-    throw new Error('Please enter a valid email and a password of at least 6 characters.');
-  }
-  const passwordHash = await hashPassphrase(password);
-  const cfg: StoredAuthConfig = {
-    email: cleanEmail,
-    passwordHash,
-    createdAt: new Date().toISOString(),
-  };
-  localStorage.setItem(AUTH_CONFIG_KEY, JSON.stringify(cfg));
-  const user: AdminUser = { email: cleanEmail, mode: 'local' };
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
-  return user;
-}
-
-export async function loginLocalAdmin(email: string, password: string): Promise<AdminUser> {
-  const raw = localStorage.getItem(AUTH_CONFIG_KEY);
-  if (!raw) {
-    throw new Error('No local admin account configured yet.');
-  }
-  const cfg = JSON.parse(raw) as StoredAuthConfig;
-  const candidateHash = await hashPassphrase(password);
-  if (cfg.email !== email.trim().toLowerCase() || cfg.passwordHash !== candidateHash) {
-    throw new Error('Invalid email or password. Please check your credentials.');
-  }
-  const user: AdminUser = { email: cfg.email, mode: 'local' };
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
-  return user;
-}
-
-export function getActiveAdminSession(): AdminUser | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = sessionStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw) as AdminUser;
-  } catch {
-    return null;
-  }
-}
-
-export function logoutAdmin(): void {
-  if (typeof window === 'undefined') return;
-  sessionStorage.removeItem(SESSION_KEY);
+export async function logoutAdmin(): Promise<void> {
+  await supabase.auth.signOut();
 }
 
 export function slugify(text: string): string {

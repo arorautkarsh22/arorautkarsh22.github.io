@@ -4,7 +4,8 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import AdminLogin from '@/components/Admin/AdminLogin';
 import AdminPanel from '@/components/Admin/AdminPanel';
-import { getActiveAdminSession, type AdminUser } from '@/lib/portfolioStore';
+import { supabase } from '@/lib/supabase';
+import type { AdminUser } from '@/lib/portfolioStore';
 
 export default function AdminPage() {
   const router = useRouter();
@@ -12,8 +13,24 @@ export default function AdminPage() {
   const [checked, setChecked] = useState(false);
 
   useEffect(() => {
-    setUser(getActiveAdminSession());
-    setChecked(true);
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session?.user) {
+        setUser({ id: session.user.id, email: session.user.email || '' });
+      }
+      setChecked(true);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        setUser({ id: session.user.id, email: session.user.email || '' });
+      } else {
+        setUser(null);
+      }
+    });
+
+    return () => subscription.unsubscribe();
   }, []);
 
   if (!checked) {

@@ -40,6 +40,7 @@ import {
   exportPortfolioJson,
   logoutAdmin,
   slugify,
+  uploadGalleryImage,
   type AdminUser,
 } from '@/lib/portfolioStore';
 import AdminMediaViewer from './AdminMediaViewer';
@@ -57,7 +58,7 @@ const inputCls =
 const labelCls = 'block text-xs font-medium text-[#8b949e] uppercase tracking-wider mb-1.5';
 
 export default function AdminPanel({ user, onBackToSite, onLogout }: AdminPanelProps) {
-  const { data, updateData, resetAll } = usePortfolio();
+  const { data, updateData, resetAll, syncStatus, syncError, tableMissing } = usePortfolio();
   const [activeTab, setActiveTab] = useState<TabKey>('sections');
   const [notification, setNotification] = useState<{ msg: string; type: 'success' | 'error' } | null>(
     null
@@ -113,8 +114,8 @@ export default function AdminPanel({ user, onBackToSite, onLogout }: AdminPanelP
     window.setTimeout(() => setNotification(null), 4000);
   };
 
-  const handleSignOut = () => {
-    logoutAdmin();
+  const handleSignOut = async () => {
+    await logoutAdmin();
     onLogout();
   };
 
@@ -383,17 +384,37 @@ export default function AdminPanel({ user, onBackToSite, onLogout }: AdminPanelP
   };
 
   // --- GALLERY HANDLERS ---
-  const handleGalleryFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleGalleryFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!galAlt) setGalAlt(file.name.replace(/\.[^.]+$/, ''));
+
+    // Show immediate local preview
     const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = String(reader.result);
-      setGalPreview(dataUrl);
-      setGalSrc(dataUrl);
-      if (!galAlt) setGalAlt(file.name.replace(/\.[^.]+$/, ''));
-    };
+    reader.onload = () => setGalPreview(String(reader.result));
     reader.readAsDataURL(file);
+
+    try {
+      const publicUrl = await uploadGalleryImage(file);
+      setGalSrc(publicUrl);
+      setGalPreview(publicUrl);
+      showNotify('Image uploaded to Supabase Storage!');
+    } catch (err) {
+      // Fallback to data URL so user isn't blocked if storage fails
+      const fallbackReader = new FileReader();
+      fallbackReader.onload = () => {
+        const dataUrl = String(fallbackReader.result);
+        setGalSrc(dataUrl);
+        setGalPreview(dataUrl);
+      };
+      fallbackReader.readAsDataURL(file);
+      showNotify(
+        err instanceof Error
+          ? `Storage upload failed (${err.message}); using local preview URL.`
+          : 'Storage upload failed; using local preview URL.',
+        'error'
+      );
+    }
   };
 
   const addGalleryItem = (e: React.FormEvent) => {
@@ -526,13 +547,43 @@ export default function AdminPanel({ user, onBackToSite, onLogout }: AdminPanelP
       </header>
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 mt-8">
-        {/* Local Mode Notice */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 mb-6 rounded-lg bg-[rgba(88,166,255,0.06)] border border-[rgba(88,166,255,0.18)] text-xs text-[#8b949e]">
-          <span>
-            <strong className="text-[#58a6ff]">Local Browser Mode:</strong> Edits apply live and
-            persist in this browser. Use <strong className="text-[#c9d1d9]">Export</strong> to back
-            up or commit updates into <code className="text-[#c9d1d9]">src/data/defaultPortfolio.ts</code>.
-          </span>
+        {/* Supabase Sync Status Banner */}
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 mb-6 rounded-lg text-xs border ${
+            tableMissing
+              ? 'bg-[rgba(210,153,34,0.1)] border-[rgba(210,153,34,0.35)] text-[#e3b341]'
+              : syncStatus === 'error'
+              ? 'bg-[rgba(248,81,73,0.1)] border-[rgba(248,81,73,0.3)] text-[#f87171]'
+              : syncStatus === 'saved'
+              ? 'bg-[rgba(46,160,67,0.1)] border-[rgba(46,160,67,0.3)] text-[#4ade80]'
+              : 'bg-[rgba(88,166,255,0.06)] border-[rgba(88,166,255,0.18)] text-[#8b949e]'
+          }`}
+        >
+          {tableMissing ? (
+            <span>
+              <strong>One-time setup needed:</strong> Run{' '}
+              <code className="text-white">supabase/github_profile_schema.sql</code> in your
+              Portfolio Supabase SQL Editor to enable cloud sync. Changes are cached locally in the
+              meantime.
+            </span>
+          ) : syncStatus === 'syncing' ? (
+            <span>
+              <strong className="text-[#58a6ff]">Supabase Cloud:</strong> Syncing changes...
+            </span>
+          ) : syncStatus === 'saved' ? (
+            <span>
+              <strong>Supabase Cloud:</strong> Saved &amp; synced to shared database.
+            </span>
+          ) : syncStatus === 'error' ? (
+            <span>
+              <strong>Supabase Sync Error:</strong> {syncError || 'Could not sync changes.'}
+            </span>
+          ) : (
+            <span>
+              <strong className="text-[#58a6ff]">Supabase Connected:</strong> Sharing database &amp;
+              auth with Portfolio (<code className="text-[#c9d1d9]">gh_profile_config</code>).
+            </span>
+          )}
         </div>
 
         {/* Toast Banner */}

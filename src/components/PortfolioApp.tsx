@@ -11,22 +11,41 @@ import LoadingScreen from '@/components/LoadingScreen';
 import AdminLogin from '@/components/Admin/AdminLogin';
 import AdminPanel from '@/components/Admin/AdminPanel';
 import { usePortfolio } from '@/components/PortfolioProvider';
-import { getActiveAdminSession, type AdminUser } from '@/lib/portfolioStore';
+import { supabase } from '@/lib/supabase';
+import type { AdminUser } from '@/lib/portfolioStore';
 
 export default function PortfolioApp() {
-  const { data } = usePortfolio();
   const [hash, setHash] = useState('');
   const [user, setUser] = useState<AdminUser | null>(null);
+  const { data } = usePortfolio();
 
   useEffect(() => {
     setHash(window.location.hash);
-    setUser(getActiveAdminSession());
+
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session?.user) {
+        setUser({ id: session.user.id, email: session.user.email || '' });
+      }
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        setUser({ id: session.user.id, email: session.user.email || '' });
+      } else {
+        setUser(null);
+      }
+    });
 
     const handleHashChange = () => {
       setHash(window.location.hash);
     };
     window.addEventListener('hashchange', handleHashChange);
-    return () => window.removeEventListener('hashchange', handleHashChange);
+    return () => {
+      subscription.unsubscribe();
+      window.removeEventListener('hashchange', handleHashChange);
+    };
   }, []);
 
   if (hash === '#admin') {
