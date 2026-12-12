@@ -7,7 +7,15 @@ export const SUPABASE_ANON_KEY =
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-export const GH_PROFILE_TABLE = 'gh_profile_config';
-export const GH_PROFILE_ROW_ID = 'main';
+export const TABLES = {
+  sections: 'gh_sections',
+  profile: 'gh_profile',
+  skills: 'gh_skill_categories',
+  experiences: 'gh_experiences',
+  projects: 'gh_projects',
+  gallery: 'gh_gallery',
+} as const;
+
+export const PROFILE_ROW_ID = 'main';
 export const STORAGE_BUCKET = 'portfolio-media';
 export const STORAGE_PREFIX = 'gh-profile';

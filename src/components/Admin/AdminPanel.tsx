@@ -580,8 +580,9 @@ export default function AdminPanel({ user, onBackToSite, onLogout }: AdminPanelP
             </span>
           ) : (
             <span>
-              <strong className="text-[#58a6ff]">Supabase Connected:</strong> Sharing database &amp;
-              auth with Portfolio (<code className="text-[#c9d1d9]">gh_profile_config</code>).
+              <strong className="text-[#58a6ff]">Supabase Connected:</strong> Syncing all sections,
+              profile, skills, experience, projects &amp; gallery with shared database (
+              <code className="text-[#c9d1d9]">gh_*</code> tables).
             </span>
           )}
         </div>
