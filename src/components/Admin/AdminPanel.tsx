@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   ArrowLeft,
   LogOut,
@@ -58,7 +58,8 @@ const inputCls =
 const labelCls = 'block text-xs font-medium text-[#8b949e] uppercase tracking-wider mb-1.5';
 
 export default function AdminPanel({ user, onBackToSite, onLogout }: AdminPanelProps) {
-  const { data, updateData, resetAll, syncStatus, syncError, tableMissing } = usePortfolio();
+  const { data, updateData, resetAll, syncStatus, syncError, tableMissing, refreshFromCloud } =
+    usePortfolio();
   const [activeTab, setActiveTab] = useState<TabKey>('sections');
   const [notification, setNotification] = useState<{ msg: string; type: 'success' | 'error' } | null>(
     null
@@ -111,7 +112,25 @@ export default function AdminPanel({ user, onBackToSite, onLogout }: AdminPanelP
 
   const showNotify = (msg: string, type: 'success' | 'error' = 'success') => {
     setNotification({ msg, type });
-    window.setTimeout(() => setNotification(null), 4000);
+    window.setTimeout(() => setNotification(null), 5000);
+  };
+
+  // Keep profile form synced when remote Supabase data finishes loading
+  useEffect(() => {
+    setProfileDraft(data.profile);
+    setTaglineInput(data.profile.taglines.join(', '));
+  }, [data.profile]);
+
+  const commitChange = async (
+    updater: PortfolioData | ((prev: PortfolioData) => PortfolioData),
+    successMsg: string
+  ) => {
+    const res = await updateData(updater);
+    if (res.ok) {
+      showNotify(successMsg, 'success');
+    } else {
+      showNotify(`Save failed: ${res.error || 'Could not sync to Supabase.'}`, 'error');
+    }
   };
 
   const handleSignOut = async () => {
@@ -129,10 +148,9 @@ export default function AdminPanel({ user, onBackToSite, onLogout }: AdminPanelP
         if (!parsed.profile || !Array.isArray(parsed.projects) || !Array.isArray(parsed.experiences)) {
           throw new Error('Invalid portfolio JSON structure.');
         }
-        updateData(parsed);
+        void commitChange(parsed, 'Portfolio data imported and synced to Supabase!');
         setProfileDraft(parsed.profile);
         setTaglineInput(parsed.profile.taglines.join(', '));
-        showNotify('Portfolio data imported successfully!');
       } catch (err) {
         showNotify(err instanceof Error ? err.message : 'Failed to import JSON', 'error');
       }
@@ -141,19 +159,25 @@ export default function AdminPanel({ user, onBackToSite, onLogout }: AdminPanelP
     e.target.value = '';
   };
 
-  const handleReset = () => {
+  const handleReset = async () => {
     if (!window.confirm('Reset all portfolio content back to the built-in defaults?')) return;
-    resetAll();
-    showNotify('Portfolio reset to default content.');
+    const res = await resetAll();
+    if (res.ok) {
+      showNotify('Portfolio reset to default content in Supabase.');
+    } else {
+      showNotify(`Reset failed in Supabase: ${res.error || 'Unknown error'}`, 'error');
+    }
   };
 
   // --- SECTION HANDLERS ---
   const toggleSectionVisibility = (sec: SectionConfig) => {
-    updateData((prev) => ({
-      ...prev,
-      sections: prev.sections.map((s) => (s.id === sec.id ? { ...s, visible: !s.visible } : s)),
-    }));
-    showNotify(`Section "${sec.title}" is now ${!sec.visible ? 'visible' : 'hidden'}.`);
+    void commitChange(
+      (prev) => ({
+        ...prev,
+        sections: prev.sections.map((s) => (s.id === sec.id ? { ...s, visible: !s.visible } : s)),
+      }),
+      `Section "${sec.title}" is now ${!sec.visible ? 'visible' : 'hidden'}.`
+    );
   };
 
   const moveSection = (idx: number, dir: 'up' | 'down') => {
@@ -163,20 +187,21 @@ export default function AdminPanel({ user, onBackToSite, onLogout }: AdminPanelP
     const [moved] = next.splice(idx, 1);
     next.splice(target, 0, moved);
     const reordered = next.map((s, i) => ({ ...s, sort_order: i + 1 }));
-    updateData((prev) => ({ ...prev, sections: reordered }));
-    showNotify(`Moved "${moved.title}" ${dir}.`);
+    void commitChange((prev) => ({ ...prev, sections: reordered }), `Moved "${moved.title}" ${dir}.`);
   };
 
   const saveSectionEdit = (id: string) => {
     if (!editSecTitle.trim()) return;
-    updateData((prev) => ({
-      ...prev,
-      sections: prev.sections.map((s) =>
-        s.id === id ? { ...s, title: editSecTitle.trim(), subtitle: editSecSubtitle.trim() } : s
-      ),
-    }));
+    void commitChange(
+      (prev) => ({
+        ...prev,
+        sections: prev.sections.map((s) =>
+          s.id === id ? { ...s, title: editSecTitle.trim(), subtitle: editSecSubtitle.trim() } : s
+        ),
+      }),
+      'Section updated in Supabase!'
+    );
     setEditingSectionId(null);
-    showNotify('Section updated successfully!');
   };
 
   // --- PROFILE / SKILLS HANDLERS ---
@@ -186,56 +211,68 @@ export default function AdminPanel({ user, onBackToSite, onLogout }: AdminPanelP
       .split(',')
       .map((t) => t.trim())
       .filter(Boolean);
-    updateData((prev) => ({
-      ...prev,
-      profile: {
-        ...profileDraft,
-        taglines: taglines.length > 0 ? taglines : prev.profile.taglines,
-      },
-    }));
-    showNotify('Profile and About content saved!');
+    void commitChange(
+      (prev) => ({
+        ...prev,
+        profile: {
+          ...profileDraft,
+          taglines: taglines.length > 0 ? taglines : prev.profile.taglines,
+        },
+      }),
+      'Profile and About content saved to Supabase!'
+    );
   };
 
   const addSkillCategory = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newSkillCatTitle.trim()) return;
-    updateData((prev) => ({
-      ...prev,
-      skills: [
-        ...prev.skills,
-        { id: slugify(newSkillCatTitle) + '-' + Date.now(), title: newSkillCatTitle.trim(), skills: [] },
-      ],
-    }));
+    void commitChange(
+      (prev) => ({
+        ...prev,
+        skills: [
+          ...prev.skills,
+          { id: slugify(newSkillCatTitle) + '-' + Date.now(), title: newSkillCatTitle.trim(), skills: [] },
+        ],
+      }),
+      'Skill category saved to Supabase!'
+    );
     setNewSkillCatTitle('');
     setShowAddSkillCat(false);
-    showNotify('Skill category added!');
   };
 
   const deleteSkillCategory = (id: string, title: string) => {
     if (!window.confirm(`Remove skill category "${title}"?`)) return;
-    updateData((prev) => ({ ...prev, skills: prev.skills.filter((c) => c.id !== id) }));
-    showNotify(`Removed "${title}".`);
+    void commitChange(
+      (prev) => ({ ...prev, skills: prev.skills.filter((c) => c.id !== id) }),
+      `Removed "${title}" from Supabase.`
+    );
   };
 
   const addSkillToCategory = (catId: string) => {
     const val = (newSkillInputs[catId] || '').trim();
     if (!val) return;
-    updateData((prev) => ({
-      ...prev,
-      skills: prev.skills.map((c) =>
-        c.id === catId && !c.skills.includes(val) ? { ...c, skills: [...c.skills, val] } : c
-      ),
-    }));
+    void commitChange(
+      (prev) => ({
+        ...prev,
+        skills: prev.skills.map((c) =>
+          c.id === catId && !c.skills.includes(val) ? { ...c, skills: [...c.skills, val] } : c
+        ),
+      }),
+      `Added skill "${val}".`
+    );
     setNewSkillInputs((prev) => ({ ...prev, [catId]: '' }));
   };
 
   const removeSkillFromCategory = (catId: string, skill: string) => {
-    updateData((prev) => ({
-      ...prev,
-      skills: prev.skills.map((c) =>
-        c.id === catId ? { ...c, skills: c.skills.filter((s) => s !== skill) } : c
-      ),
-    }));
+    void commitChange(
+      (prev) => ({
+        ...prev,
+        skills: prev.skills.map((c) =>
+          c.id === catId ? { ...c, skills: c.skills.filter((s) => s !== skill) } : c
+        ),
+      }),
+      `Removed skill "${skill}".`
+    );
   };
 
   // --- EXPERIENCE HANDLERS ---
@@ -283,23 +320,27 @@ export default function AdminPanel({ user, onBackToSite, onLogout }: AdminPanelP
       certificate: expCert.trim() || undefined,
     };
 
-    updateData((prev) => ({
-      ...prev,
-      experiences: editingExpId
-        ? prev.experiences.map((ex) => (ex.id === editingExpId ? item : ex))
-        : [item, ...prev.experiences],
-    }));
-    showNotify(editingExpId ? 'Experience updated!' : 'Experience added!');
+    void commitChange(
+      (prev) => ({
+        ...prev,
+        experiences: editingExpId
+          ? prev.experiences.map((ex) => (ex.id === editingExpId ? item : ex))
+          : [item, ...prev.experiences],
+      }),
+      editingExpId ? 'Experience updated in Supabase!' : 'Experience added to Supabase!'
+    );
     resetExpForm();
   };
 
   const deleteExperience = (exp: ExperienceItem) => {
     if (!window.confirm(`Remove "${exp.role} at ${exp.company}"?`)) return;
-    updateData((prev) => ({
-      ...prev,
-      experiences: prev.experiences.filter((ex) => ex.id !== exp.id),
-    }));
-    showNotify('Experience removed.');
+    void commitChange(
+      (prev) => ({
+        ...prev,
+        experiences: prev.experiences.filter((ex) => ex.id !== exp.id),
+      }),
+      'Experience removed from Supabase.'
+    );
   };
 
   const moveExperience = (idx: number, dir: 'up' | 'down') => {
@@ -308,7 +349,7 @@ export default function AdminPanel({ user, onBackToSite, onLogout }: AdminPanelP
     const next = [...data.experiences];
     const [moved] = next.splice(idx, 1);
     next.splice(target, 0, moved);
-    updateData((prev) => ({ ...prev, experiences: next }));
+    void commitChange((prev) => ({ ...prev, experiences: next }), 'Experience order saved.');
   };
 
   // --- PROJECT HANDLERS ---
@@ -358,20 +399,24 @@ export default function AdminPanel({ user, onBackToSite, onLogout }: AdminPanelP
       inProgress: projInProgress,
     };
 
-    updateData((prev) => ({
-      ...prev,
-      projects: editingProjId
-        ? prev.projects.map((p) => (p.id === editingProjId ? item : p))
-        : [item, ...prev.projects],
-    }));
-    showNotify(editingProjId ? 'Project updated!' : 'Project added!');
+    void commitChange(
+      (prev) => ({
+        ...prev,
+        projects: editingProjId
+          ? prev.projects.map((p) => (p.id === editingProjId ? item : p))
+          : [item, ...prev.projects],
+      }),
+      editingProjId ? 'Project updated in Supabase!' : 'Project added to Supabase!'
+    );
     resetProjForm();
   };
 
   const deleteProject = (proj: ProjectItem) => {
     if (!window.confirm(`Remove project "${proj.title}"?`)) return;
-    updateData((prev) => ({ ...prev, projects: prev.projects.filter((p) => p.id !== proj.id) }));
-    showNotify('Project removed.');
+    void commitChange(
+      (prev) => ({ ...prev, projects: prev.projects.filter((p) => p.id !== proj.id) }),
+      'Project removed from Supabase.'
+    );
   };
 
   const moveProject = (idx: number, dir: 'up' | 'down') => {
@@ -380,7 +425,7 @@ export default function AdminPanel({ user, onBackToSite, onLogout }: AdminPanelP
     const next = [...data.projects];
     const [moved] = next.splice(idx, 1);
     next.splice(target, 0, moved);
-    updateData((prev) => ({ ...prev, projects: next }));
+    void commitChange((prev) => ({ ...prev, projects: next }), 'Project order saved.');
   };
 
   // --- GALLERY HANDLERS ---
@@ -429,28 +474,34 @@ export default function AdminPanel({ user, onBackToSite, onLogout }: AdminPanelP
       alt: galAlt.trim() || 'Gallery image',
       caption: galCaption.trim(),
     };
-    updateData((prev) => ({ ...prev, gallery: [newItem, ...prev.gallery] }));
+    void commitChange(
+      (prev) => ({ ...prev, gallery: [newItem, ...prev.gallery] }),
+      'Image saved to gallery in Supabase!'
+    );
     setGalSrc('');
     setGalAlt('');
     setGalCaption('');
     setGalPreview(null);
     setShowGalleryForm(false);
-    showNotify('Image added to gallery!');
   };
 
   const saveGalleryCaption = (id: string) => {
-    updateData((prev) => ({
-      ...prev,
-      gallery: prev.gallery.map((g) => (g.id === id ? { ...g, caption: editGalCaption.trim() } : g)),
-    }));
+    void commitChange(
+      (prev) => ({
+        ...prev,
+        gallery: prev.gallery.map((g) => (g.id === id ? { ...g, caption: editGalCaption.trim() } : g)),
+      }),
+      'Caption updated in Supabase!'
+    );
     setEditingGalId(null);
-    showNotify('Caption updated!');
   };
 
   const deleteGalleryItem = (item: GalleryItem) => {
     if (!window.confirm(`Remove "${item.alt || 'this image'}" from the gallery?`)) return;
-    updateData((prev) => ({ ...prev, gallery: prev.gallery.filter((g) => g.id !== item.id) }));
-    showNotify('Gallery item removed.');
+    void commitChange(
+      (prev) => ({ ...prev, gallery: prev.gallery.filter((g) => g.id !== item.id) }),
+      'Gallery item removed from Supabase.'
+    );
   };
 
   const moveGalleryItem = (idx: number, dir: 'up' | 'down') => {
@@ -459,7 +510,7 @@ export default function AdminPanel({ user, onBackToSite, onLogout }: AdminPanelP
     const next = [...data.gallery];
     const [moved] = next.splice(idx, 1);
     next.splice(target, 0, moved);
-    updateData((prev) => ({ ...prev, gallery: next }));
+    void commitChange((prev) => ({ ...prev, gallery: next }), 'Gallery order saved.');
   };
 
   const tabs: { key: TabKey; label: string; icon: React.ReactNode; count?: number }[] = [
@@ -522,6 +573,18 @@ export default function AdminPanel({ user, onBackToSite, onLogout }: AdminPanelP
             onChange={handleImportJson}
             className="hidden"
           />
+          <button
+            type="button"
+            onClick={async () => {
+              await refreshFromCloud();
+              showNotify('Synced latest data from Supabase.');
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#161b22] hover:bg-[#21262d] border border-[#30363d] text-[#c9d1d9] text-xs transition-colors cursor-pointer"
+            title="Refresh from Supabase"
+          >
+            <RotateCcw size={13} />
+            <span className="hidden sm:inline">Refresh</span>
+          </button>
           <button
             type="button"
             onClick={handleReset}
