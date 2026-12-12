@@ -2,79 +2,10 @@
 import { ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
+import { usePortfolio } from '@/components/PortfolioProvider';
+import type { ProjectItem } from '@/data/defaultPortfolio';
 
-const projects = [
-  {
-    title: 'Smart Traffic Management System',
-    description:
-      'Reinforcement Learning (Deep Q-Learning) platform to optimize urban traffic flow (Group Project). Achieved 25% reduction in traffic simulation delay with real-time data visualization dashboard.',
-    tech: [
-      'Python',
-      'TensorFlow/Keras',
-      'SUMO',
-      'React',
-      'MongoDB',
-      'Node.js',
-      'Tailwind CSS',
-      'Raspberry Pi',
-      'WebSockets',
-    ],
-    langDot: 'lang-python',
-    langName: 'Python',
-    github: 'https://github.com/arorautkarsh22/Smart-Traffic-Management-System-using-Reinforcement-learning',
-    tags: ['Reinforcement Learning', 'Deep Q-Learning'],
-  },
-  {
-    title: 'Diabetes Predictor',
-    description:
-      'ML-based diagnostic tool using Support Vector Machines on the Pima Indian Diabetes Dataset. Achieved 87% prediction accuracy with a user-friendly interface for instant risk assessments.',
-    tech: ['Python', 'Scikit-Learn', 'Pandas', 'NumPy', 'Matplotlib', 'Seaborn'],
-    langDot: 'lang-python',
-    langName: 'Python',
-    github: 'https://github.com/arorautkarsh22/Diabetes-Detector',
-    tags: ['Machine Learning', 'SVM'],
-  },
-  {
-    title: 'Roshni Creations',
-    description:
-      'Premium full-stack e-commerce platform (Group Project) with Gemini-powered conversational chatbot for intelligent customer support and WebAR virtual try-on feature for products.',
-    tech: [
-      'React',
-      'Vite',
-      'Spring Boot',
-      'PostgreSQL',
-      'Gemini API',
-      'MediaPipe',
-      'Stripe API',
-    ],
-    langDot: 'lang-javascript',
-    langName: 'JavaScript',
-    github: 'https://github.com/arorautkarsh22/roshni',
-    tags: ['E-Commerce', 'AR', 'AI Chatbot'],
-  },
-  {
-    title: 'Edge-AI Smart Irrigation System',
-    description:
-      'Hybrid Edge-Cloud IoT system serving majorly as an automated plant watering device. Combines TinyML on ESP32-S3 for sub-second irrigation actuation with MERN stack and multimodal LLMs.',
-    tech: [
-      'ESP32-S3',
-      'TinyML',
-      'C++',
-      'Node.js',
-      'MongoDB',
-      'React Native',
-      'MQTTS',
-      'Gemini API',
-    ],
-    langDot: 'lang-cpp',
-    langName: 'C++',
-    github: null,
-    tags: ['IoT', 'Edge-AI', 'TinyML'],
-    inProgress: true,
-  },
-];
-
-function ProjectCard({ project }: { project: any }) {
+function ProjectCard({ project }: { project: ProjectItem }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const renderContent = (isMobileTruncated = false) => (
@@ -173,11 +104,15 @@ function ProjectCard({ project }: { project: any }) {
 import { motion } from 'motion/react';
 
 export default function Projects() {
+  const { data } = usePortfolio();
+  const projects = data.projects;
+  const sectionMeta = data.sections.find((s) => s.id === 'projects');
+
   return (
     <section id="projects" className="section px-6">
       <div className="max-w-5xl mx-auto">
         <h2 className="text-sm font-mono text-[#58a6ff] tracking-widest uppercase mb-12">
-          Projects
+          {sectionMeta?.title || 'Projects'}
         </h2>
 
         <motion.div
@@ -195,7 +130,7 @@ export default function Projects() {
         >
           {projects.map((project) => (
             <motion.div
-              key={project.title}
+              key={project.id || project.title}
               variants={{
                 hidden: { opacity: 0, scale: 0.95, filter: 'blur(10px)' },
                 visible: {

@@ -6,7 +6,10 @@ import { FaGithub, FaLinkedin } from 'react-icons/fa';
 
 import { TextLoop } from '@/components/motion-primitives/text-loop';
 import ShapeGrid from '@/components/ui/ShapeGrid';
+import { usePortfolio } from '@/components/PortfolioProvider';
 export default function Hero() {
+  const { data } = usePortfolio();
+  const { profile } = data;
   const [trigger, setTrigger] = useState(true);
   const [scrollY, setScrollY] = useState(0);
   const [docHeight, setDocHeight] = useState(1000);
@@ -66,7 +69,7 @@ export default function Hero() {
             speed={0.01}
             trigger={trigger}
           >
-            Utkarsh Arora
+            {profile.name}
           </TextScramble>
         </div>
 
@@ -79,7 +82,7 @@ export default function Hero() {
             speed={0.01}
             trigger={trigger}
           >
-            @arorautkarsh22
+            {profile.username}
           </TextScramble>
         </div>
 
@@ -87,49 +90,36 @@ export default function Hero() {
         {/* Subtitles */}
         
         {/* Desktop Layout */}
-        <div className="hidden sm:flex items-center justify-center gap-3 text-sm sm:text-base font-mono text-[#8b949e] animate-fade-in-up mb-10">
-          <TextScramble
-            as="span"
-            duration={3}
-            speed={0.01}
-            trigger={trigger}
-          >
-            Machine Learning Engineer
-          </TextScramble>
-          <span className="opacity-50">•</span>
-          <TextScramble
-            as="span"
-            duration={3}
-            speed={0.01}
-            trigger={trigger}
-          >
-            Full Stack Developer
-          </TextScramble>
-          <span className="opacity-50">•</span>
-          <TextScramble
-            className="whitespace-nowrap"
-            as="span"
-            duration={3}
-            speed={0.01}
-            trigger={trigger}
-          >
-            Building intelligent systems
-          </TextScramble>
+        <div className="hidden sm:flex items-center justify-center gap-3 text-sm sm:text-base font-mono text-[#8b949e] animate-fade-in-up mb-10 flex-wrap">
+          {profile.taglines.map((tag, idx) => (
+            <span key={`${tag}-${idx}`} className="inline-flex items-center gap-3">
+              {idx > 0 && <span className="opacity-50">•</span>}
+              <TextScramble
+                className={idx === profile.taglines.length - 1 ? 'whitespace-nowrap' : undefined}
+                as="span"
+                duration={3}
+                speed={0.01}
+                trigger={trigger}
+              >
+                {tag}
+              </TextScramble>
+            </span>
+          ))}
         </div>
 
         {/* Mobile Layout */}
         <div className="sm:hidden flex items-center justify-center text-sm font-mono text-[#8b949e] animate-fade-in-up w-full text-center mb-10">
           <TextLoop interval={3000}>
-            <span>Machine Learning Engineer</span>
-            <span>Full Stack Developer</span>
-            <span>Building intelligent systems</span>
+            {profile.taglines.map((tag, idx) => (
+              <span key={`${tag}-${idx}`}>{tag}</span>
+            ))}
           </TextLoop>
         </div>
 
         {/* Links and CV */}
         <div className="flex flex-wrap items-center justify-center gap-3 animate-fade-in-up w-full max-w-2xl">
           <a
-            href="https://github.com/arorautkarsh22"
+            href={profile.github}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center justify-center gap-2 px-4 py-2 sm:py-2.5 rounded-full bg-[rgba(201,209,217,0.05)] border border-[rgba(201,209,217,0.2)] text-[#c9d1d9] hover:bg-[rgba(201,209,217,0.15)] transition-all text-xs sm:text-sm font-medium"
@@ -138,7 +128,7 @@ export default function Hero() {
             <span>GitHub</span>
           </a>
           <a
-            href="https://linkedin.com/in/arora-utkarsh"
+            href={profile.linkedin}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center justify-center gap-2 px-4 py-2 sm:py-2.5 rounded-full bg-[rgba(10,102,194,0.15)] border border-[rgba(10,102,194,0.3)] text-[#60a5fa] hover:bg-[rgba(10,102,194,0.25)] transition-all text-xs sm:text-sm font-medium"
@@ -147,21 +137,21 @@ export default function Hero() {
             <span>LinkedIn</span>
           </a>
           <a
-            href="mailto:utkarsh.arora.2005@gmail.com"
+            href={`mailto:${profile.email}`}
             className="flex items-center justify-center gap-2 px-4 py-2 sm:py-2.5 rounded-full bg-[rgba(234,67,53,0.1)] border border-[rgba(234,67,53,0.2)] text-[#f87171] hover:bg-[rgba(234,67,53,0.2)] transition-all text-xs sm:text-sm font-medium"
           >
             <Mail size={16} />
             <span>Email</span>
           </a>
           <a
-            href="tel:+918383880639"
+            href={`tel:${profile.phone}`}
             className="flex items-center justify-center gap-2 px-4 py-2 sm:py-2.5 rounded-full bg-[rgba(37,211,102,0.1)] border border-[rgba(37,211,102,0.2)] text-[#4ade80] hover:bg-[rgba(37,211,102,0.2)] transition-all text-xs sm:text-sm font-medium"
           >
             <Phone size={16} />
             <span>Phone</span>
           </a>
           <a
-            href="/CV.pdf"
+            href={profile.cvUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center justify-center gap-2 px-6 py-2 sm:py-2.5 rounded-full bg-[rgba(88,166,255,0.15)] border border-[rgba(88,166,255,0.3)] text-[#58a6ff] hover:bg-[rgba(88,166,255,0.25)] hover:scale-105 transition-all text-xs sm:text-sm font-medium shadow-[0_0_15px_rgba(88,166,255,0.1)]"

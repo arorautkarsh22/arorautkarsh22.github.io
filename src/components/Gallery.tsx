@@ -11,39 +11,32 @@ import {
 } from '@/components/motion-primitives/morphing-dialog';
 
 import { MorphingDialogDescription } from '@/components/motion-primitives/morphing-dialog';
-
-const hackathonCaption = "This was our first time showcasing the project in the Smart India Hackathon. We didn't get selected in the internal round, but we learnt from our mistakes together. Leading this amazing team to a 3rd place finish in our next attempt was an incredibly rewarding experience.";
-const exhibitionCaption = "Leading our team to a 3rd place finish in the tech expo, competing alongside 30+ teams from various colleges, was a fantastic experience.";
-
-const galleryItems = [
-  { src: '/gallery/IMG_0725.JPG', caption: hackathonCaption },
-  { src: '/gallery/IMG_0726.JPG', caption: hackathonCaption },
-  { src: '/gallery/IMG_0727.JPG', caption: hackathonCaption },
-  { src: '/gallery/DSC_0093.JPG', caption: exhibitionCaption },
-  { src: '/gallery/exhibition_1.jpg', caption: exhibitionCaption },
-  { src: '/gallery/exhibition_2.jpg', caption: exhibitionCaption },
-];
+import { usePortfolio } from '@/components/PortfolioProvider';
 
 export default function Gallery() {
+  const { data } = usePortfolio();
+  const galleryItems = data.gallery;
+  const sectionMeta = data.sections.find((s) => s.id === 'gallery');
+
   return (
     <section id="gallery" className="section px-6 py-12 overflow-hidden">
       <div className="max-w-7xl mx-auto mb-12 text-center">
         <h2 className="text-sm font-mono text-[#58a6ff] tracking-widest uppercase mb-3">
-          Gallery
+          {sectionMeta?.title || 'Gallery'}
         </h2>
         <p className="text-[#8b949e] max-w-2xl mx-auto mb-12">
-          A glimpse into hackathons, exhibitions, and building things.
+          {sectionMeta?.subtitle || 'A glimpse into hackathons, exhibitions, and building things.'}
         </p>
       </div>
 
       <InfiniteSlider speed={50} speedOnHover={15} gap={24} className="py-4">
         {galleryItems.map((item, idx) => (
-          <MorphingDialog key={idx}>
+          <MorphingDialog key={item.id || idx}>
             <MorphingDialogTrigger className="flex-shrink-0 cursor-pointer focus:outline-none">
               <Tilt rotationFactor={10} isRevese>
                 <MorphingDialogImage
                   src={item.src}
-                  alt={`Gallery image ${idx + 1}`}
+                  alt={item.alt || `Gallery image ${idx + 1}`}
                   className="w-64 h-48 object-cover rounded-xl border border-[#30363d]"
                 />
               </Tilt>

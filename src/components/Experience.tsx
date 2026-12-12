@@ -3,56 +3,10 @@ import { motion } from 'motion/react';
 import { Briefcase, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
+import { usePortfolio } from '@/components/PortfolioProvider';
+import type { ExperienceItem } from '@/data/defaultPortfolio';
 
-const experiences = [
-  {
-    role: 'Freelance Full-Stack Developer',
-    company: 'SGEREAL',
-    link: 'http://sgereal.com',
-    period: 'September 2026',
-    points: [
-      'Designed and deployed an end-to-end web platform delivering a smooth user experience, featuring a dynamic admin panel, JWT authentication, integrated email automation for client leads, and a custom text editor for blog management.',
-      'Developed with a mobile-first approach using React, Node.js, Express.js, and MySQL to ensure optimal performance across all devices.',
-    ],
-    tech: ['React', 'Node.js', 'Express.js', 'MySQL', 'JWT'],
-  },
-  {
-    role: 'Intern',
-    company: 'Power Grid Corporation of India Limited',
-    period: 'June 2026 – July 2026',
-    points: [
-      'Engineered the I2P Portal, a full-stack role-based application for PowerGrid\'s HRD, streamlining maintenance order workflows and field data management.',
-      'Architected back-end services using ASP.NET Core and EF Core, ensuring high availability and 100% data integrity through robust RBAC security protocols.',
-      'Designed responsive, data-driven dashboards with Chart.js and Tailwind CSS, increasing field data entry efficiency by 40%.',
-    ],
-    tech: ['ASP.NET Core', 'EF Core', 'Chart.js', 'Tailwind CSS', 'RBAC'],
-    certificate: '/certificates/PowerGrid_Certificate.pdf',
-  },
-  {
-    role: 'Data Science & ML Intern',
-    company: 'The BrainHub',
-    period: 'June 2025 – August 2025',
-    points: [
-      'Leveraged Python and ML libraries (TensorFlow/Keras, Scikit-Learn, Pandas, NumPy) to build predictive models and analyze complex datasets.',
-      'Applied advanced feature engineering and machine learning techniques to optimize model performance.',
-    ],
-    tech: ['Python', 'TensorFlow', 'Keras', 'Scikit-Learn', 'Pandas'],
-    certificate: '/certificates/BrainHub_Certificate.png',
-  },
-  {
-    role: 'Data Analytics Intern',
-    company: 'Grades Global',
-    period: 'June 2024 – August 2024',
-    points: [
-      'Automated reporting workflows using Python and PowerBI, transforming raw data into actionable insights for executive decision-making.',
-      'Developed interactive data visualization dashboards and automated reporting workflows to communicate trends effectively.',
-    ],
-    tech: ['Python', 'PowerBI', 'Data Visualization'],
-    certificate: '/certificates/Grades_Global_Certificate.png',
-  },
-];
-
-function ExperienceCard({ exp, idx, isLast }: { exp: any; idx: number; isLast: boolean }) {
+function ExperienceCard({ exp, isLast }: { exp: ExperienceItem; idx: number; isLast: boolean }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const renderContent = (isMobileTruncated = false) => (
@@ -148,6 +102,10 @@ function ExperienceCard({ exp, idx, isLast }: { exp: any; idx: number; isLast: b
 }
 
 export default function Experience() {
+  const { data } = usePortfolio();
+  const experiences = data.experiences;
+  const sectionMeta = data.sections.find((s) => s.id === 'experience');
+
   return (
     <section id="experience" className="section px-6">
       <div className="max-w-4xl mx-auto">
@@ -158,7 +116,7 @@ export default function Experience() {
           transition={{ duration: 0.6 }}
         >
           <h2 className="text-sm font-mono text-[#58a6ff] tracking-widest uppercase mb-12">
-            Experience
+            {sectionMeta?.title || 'Experience'}
           </h2>
         </motion.div>
 
@@ -177,7 +135,7 @@ export default function Experience() {
         >
           {experiences.map((exp, idx) => (
             <ExperienceCard
-              key={idx}
+              key={exp.id || idx}
               exp={exp}
               idx={idx}
               isLast={idx === experiences.length - 1}

@@ -2,69 +2,10 @@
 import { motion } from 'motion/react';
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { usePortfolio } from '@/components/PortfolioProvider';
+import type { SkillCategory as SkillCategoryType } from '@/data/defaultPortfolio';
 
-const skillCategories = [
-  {
-    title: 'Languages',
-    skills: ['Python', 'SQL', 'C++', 'C#', 'JavaScript (ES6+)', 'Java'],
-  },
-  {
-    title: 'AI / ML Frameworks',
-    skills: [
-      'TensorFlow',
-      'Keras',
-      'Scikit-Learn',
-      'Pandas',
-      'NumPy',
-      'Matplotlib',
-      'Seaborn',
-      'MediaPipe',
-      'Gemini API',
-    ],
-  },
-  {
-    title: 'AI Concepts',
-    skills: [
-      'Reinforcement Learning',
-      'Deep Q-Learning',
-      'TinyML',
-      'Edge AI',
-      'Multimodal LLMs',
-      'Computer Vision',
-      'Generative AI',
-      'Prompt Engineering',
-    ],
-  },
-  {
-    title: 'Web Technologies',
-    skills: [
-      'React',
-      'Node.js',
-      'Express.js',
-      'ASP.NET Core',
-      'Spring Boot',
-      'Tailwind CSS',
-      'RESTful APIs',
-      'JWT',
-      'Stripe API',
-    ],
-  },
-  {
-    title: 'Databases & Cloud',
-    skills: [
-      'PostgreSQL',
-      'SQL Server',
-      'MongoDB',
-      'Entity Framework Core',
-    ],
-  },
-  {
-    title: 'Tools & Methods',
-    skills: ['Git', 'GitHub', 'VS Code', 'CI/CD', 'Agile', 'OOP', 'DSA'],
-  },
-];
-
-function SkillCategory({ category, catIdx }: { category: any; catIdx: number }) {
+function SkillCategory({ category }: { category: SkillCategoryType; catIdx: number }) {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
@@ -122,6 +63,10 @@ function SkillCategory({ category, catIdx }: { category: any; catIdx: number }) 
 }
 
 export default function About() {
+  const { data } = usePortfolio();
+  const { profile, skills: skillCategories } = data;
+  const sectionMeta = data.sections.find((s) => s.id === 'about');
+
   return (
     <section id="about" className="section px-6">
       <div className="max-w-5xl mx-auto">
@@ -132,13 +77,13 @@ export default function About() {
           transition={{ duration: 0.6 }}
         >
           <h2 className="text-sm font-mono text-[#58a6ff] tracking-widest uppercase mb-3">
-            About
+            {sectionMeta?.title || 'About'}
           </h2>
           <p className="text-xl sm:text-2xl md:text-3xl font-semibold text-[#c9d1d9] leading-relaxed mb-4 max-w-3xl">
-            Driven by a deep curiosity, I am always ready to <span className="text-white">learn and figure out</span> exactly how things tick.
+            {profile.aboutHeadline}
           </p>
           <p className="text-base text-[#8b949e] text-justify leading-relaxed max-w-2xl mb-12">
-            I consider myself a <span className="text-white font-semibold">versatile technologist</span>—a <span className="text-white font-semibold">"Jack of all trades, Master of none, but oftentimes better than a master of one."</span> From complex AI architectures to front-end UI, I embrace this breadth of knowledge to connect the dots across domains. I approach engineering challenges with persistence, enjoying the process of breaking down roadblocks until an elegant solution is found. I also have a natural appreciation for <span className="text-white font-semibold">structure and symmetry</span>, which extends to crafting perfectly aligned interfaces.
+            {profile.aboutBody}
           </p>
         </motion.div>
 
@@ -157,14 +102,14 @@ export default function About() {
             <div className="flex items-start justify-between flex-wrap gap-2 mb-2">
               <div>
                 <h4 className="text-base sm:text-lg font-semibold text-[#c9d1d9]">
-                  B.Tech in Artificial Intelligence & Machine Learning
+                  {profile.education.degree}
                 </h4>
                 <p className="text-[#8b949e] text-xs sm:text-sm mt-1">
-                  Panipat Institute of Engineering and Technology
+                  {profile.education.institution}
                 </p>
               </div>
               <span className="text-xs font-mono text-[#8b949e] bg-[#21262d] px-3 py-1 rounded-full border border-[#30363d]">
-                Present
+                {profile.education.period}
               </span>
             </div>
           </motion.div>
@@ -186,7 +131,7 @@ export default function About() {
         >
           {skillCategories.map((category, catIdx) => (
             <motion.div
-              key={category.title}
+              key={category.id || category.title}
               variants={{
                 hidden: { opacity: 0, scale: 0.95, filter: 'blur(10px)' },
                 visible: {
