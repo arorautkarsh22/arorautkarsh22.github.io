@@ -10,19 +10,26 @@ import type { AdminUser } from '@/lib/portfolioStore';
 export default function AdminPage() {
   const router = useRouter();
   const [user, setUser] = useState<AdminUser | null>(null);
-  const [checked, setChecked] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        setUser({ id: session.user.id, email: session.user.email || '' });
-      }
-      setChecked(true);
-    });
+    let active = true;
+
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => {
+        if (!active) return;
+        if (session?.user) {
+          setUser({ id: session.user.id, email: session.user.email || '' });
+        }
+      })
+      .catch(() => {
+        // Ignore session check errors and leave the login screen visible
+      });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
       if (session?.user) {
         setUser({ id: session.user.id, email: session.user.email || '' });
       } else {
@@ -30,16 +37,11 @@ export default function AdminPage() {
       }
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, []);
-
-  if (!checked) {
-    return (
-      <div className="min-h-screen bg-[#0d1117] flex items-center justify-center text-[#8b949e] text-sm">
-        Loading Admin Portal...
-      </div>
-    );
-  }
 
   if (user) {
     return (

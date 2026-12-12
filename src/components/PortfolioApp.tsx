@@ -22,11 +22,16 @@ export default function PortfolioApp() {
   useEffect(() => {
     setHash(window.location.hash);
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        setUser({ id: session.user.id, email: session.user.email || '' });
-      }
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => {
+        if (session?.user) {
+          setUser({ id: session.user.id, email: session.user.email || '' });
+        }
+      })
+      .catch(() => {
+        // Ignore session check errors and fall back to login form
+      });
 
     const {
       data: { subscription },
